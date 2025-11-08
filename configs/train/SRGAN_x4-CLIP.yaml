@@ -1,0 +1,97 @@
+# experiment name
+EXP_NAME: SRGAN_x4-CLIP-ViTB32
+# random number seed
+SEED: 42
+# super resolution magnification factor
+SCALE: 4
+# run device model
+DEVICE_ID: 0
+
+# Model define
+MODEL:
+  EMA:
+    ENABLE: True
+    DECAY: 0.999
+    COMPILED: True
+  G:
+    NAME: srresnet_x4
+    IN_CHANNELS: 3
+    OUT_CHANNELS: 3
+    CHANNELS: 64
+    NUM_RCB: 16
+    COMPILED: True
+  D:
+    NAME: discriminator_for_vgg
+    IN_CHANNELS: 3
+    OUT_CHANNELS: 1
+    CHANNELS: 64
+    COMPILED: False
+
+TRAIN:
+  DATASET:
+    TRAIN_GT_IMAGES_DIR: "./data/SRGAN_ImageNet_train_GT_sub"
+    GT_IMAGE_SIZE: 96
+
+  # Model file address
+  CHECKPOINT:
+    # IMPORTANT: Update this path to your trained SRResNet model
+    PRETRAINED_G_MODEL: "./results/SRResNet_x4-SRGAN_ImageNet/g_last.pth.tar" 
+    PRETRAINED_D_MODEL: ""
+    RESUMED_G_MODEL: ""
+    RESUMED_D_MODEL: ""
+
+  # training hyperparameters
+  HYP:
+    EPOCHS: 18 # You may want to increase this later
+    IMGS_PER_BATCH: 16 # Lower this to 8 or 4 if you get CUDA OOM errors
+    SHUFFLE: True
+    NUM_WORKERS: 4
+    PIN_MEMORY: True
+    PERSISTENT_WORKERS: True
+
+  OPTIM:
+    NAME: Adam
+    LR: 0.0001
+    BETAS: [ 0.9, 0.999 ]
+    EPS: 0.00000001
+    WEIGHT_DECAY: 0.0
+
+  LR_SCHEDULER:
+    NAME: MultiStepLR
+    MILESTONES: [ 9 ]
+    GAMMA: 0.5
+
+  # ========== YOUR NOVEL LOSS CONFIG ==========
+  LOSSES:
+    PIXEL_LOSS:
+      NAME: MSELoss
+      WEIGHT: [ 0.01 ] # Use smaller pixel loss for GAN training
+    
+    CONTENT_LOSS:
+      NAME: "CLIPContentLoss" # This name triggers your code
+      WEIGHT: [ 1.0 ]
+      CLIP: # Parameters for your CLIP loss
+        MODEL_NAME: "ViT-B-32"
+        PRETRAINED: "laion2b_s34b_b79k"
+        DISTANCE: "l1" # 'l1' or 'cos'
+        # Note: layers_to_use is hard-coded in the loss file [3,6,9]
+        
+    ADVERSARIAL_LOSS:
+      NAME: vanilla
+      WEIGHT: [ 0.005 ] # (Original paper uses 1e-3, this uses 5e-3)
+  # ============================================
+
+  PRINT_FREQ: 100
+
+TEST:
+  DATASET:
+    PAIRED_TEST_GT_IMAGES_DIR: "./data/Set5/X4/GT"
+    PAIRED_TEST_LR_IMAGES_DIR: "./data/Set5/X4/LR"
+  HYP:
+    IMGS_PER_BATCH: 1
+    SHUFFLE: False
+    NUM_WORKERS: 1
+    PIN_MEMORY: True
+    PERSISTENT_WORKERS: True
+  ONLY_TEST_Y_CHANNEL: True
+  SAVE_IMAGE_DIR: ""
